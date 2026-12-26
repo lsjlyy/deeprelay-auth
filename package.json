@@ -1,0 +1,39 @@
+{
+  "name": "deeprelay-auth",
+  "version": "0.1.0",
+  "description": "DeepRelay (deeprelay.ai) on your own subscription — plan models, quota and balance — in magpie, OpenCode 1.x and 2.x",
+  "type": "module",
+  "main": "./opencode.mjs",
+  "exports": {
+    ".": "./opencode2.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "opencode.mjs",
+    "opencode2.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-provider",
+    "magpie",
+    "deeprelay"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "magpie": {
+    "icon": "https://deeprelay.ai/icon.svg",
+    "name": "deeprelay",
+    "summary": {
+      "en": "Your DeepRelay subscription: models, quota and balance.",
+      "zh": "使用你的 DeepRelay 订阅：模型、用量与余额。"
+    }
+  }
+}
