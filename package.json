@@ -1,6 +1,6 @@
 {
   "name": "deeprelay-auth",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepRelay (deeprelay.ai) on your own subscription — plan models, quota and balance — in magpie, OpenCode 1.x and 2.x",
   "type": "module",
   "main": "./opencode.mjs",

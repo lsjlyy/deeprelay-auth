@@ -200,16 +200,69 @@ test("config declares the provider without a built-in model list", async () => {
   });
 });
 
-test("loader hands out the base URL and the account's key", async () => {
+test("loader hands out the base URL, the account's key and the retrying fetch", async () => {
   const hooks = await hooksOf();
-  expect(await hooks.auth.loader(authOf("deeprelay_live_abc"))).toEqual({
-    baseURL: API,
-    apiKey: "deeprelay_live_abc",
-  });
+  const o = await hooks.auth.loader(authOf("deeprelay_live_abc"));
+  expect(o.baseURL).toBe(API);
+  expect(o.apiKey).toBe("deeprelay_live_abc");
+  expect(typeof o.fetch).toBe("function");
   expect(await hooks.auth.loader(async () => undefined)).toEqual({});
   expect(
     await hooks.auth.loader(async () => ({ type: "oauth", access: "x" })),
   ).toEqual({});
+});
+
+test("fetchRetry: a 400 is retried twice, then the last answer stands", async () => {
+  let n = 0;
+  serve([
+    [
+      "/chat",
+      () => {
+        n++;
+        return Response.json(
+          n <= 2
+            ? { error: { type: "invalid_request_error", code: "upstream_rejected_request", message: "x" } }
+            : { ok: true },
+          { status: n <= 2 ? 400 : 200 },
+        );
+      },
+    ],
+  ]);
+  const res = await _internal.fetchRetry(`${API}/chat`, {
+    method: "POST",
+    body: "{}",
+  });
+  expect(res.status).toBe(200);
+  expect(n).toBe(3);
+
+  // a 400 that never clears comes back after the two retries
+  serve([
+    [
+      "/chat",
+      { status: 400, body: { error: { type: "invalid_request_error", code: "bad" } } },
+    ],
+  ]);
+  const bad = await _internal.fetchRetry(`${API}/chat`, {
+    method: "POST",
+    body: "{}",
+  });
+  expect(bad.status).toBe(400);
+  expect(calls.length).toBe(3);
+});
+
+test("fetchRetry: other statuses, other 400 types and a stream body pass straight through", async () => {
+  serve([["/chat", { status: 500, body: {} }]]);
+  expect((await _internal.fetchRetry(`${API}/chat`)).status).toBe(500);
+  expect(calls.length).toBe(1);
+
+  serve([["/chat", { status: 400, body: { error: { type: "other_error" } } }]]);
+  expect((await _internal.fetchRetry(`${API}/chat`, { method: "POST", body: "{}" })).status).toBe(400);
+  expect(calls.length).toBe(1);
+
+  serve([["/chat", { status: 400, body: { error: { type: "invalid_request_error" } } }]]);
+  const body = new ReadableStream();
+  expect((await _internal.fetchRetry(`${API}/chat`, { method: "POST", body })).status).toBe(400);
+  expect(calls.length).toBe(1);
 });
 
 test("parseKey only takes a non-empty API key", () => {

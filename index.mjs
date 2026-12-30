@@ -69,6 +69,39 @@ function authError(e) {
   return e?.status === 401;
 }
 
+// deeprelay occasionally answers 400 invalid_request_error and then 200
+// for the same request. Retry such a 400 twice; a stream body can't be
+// replayed, and other statuses or 400 types are the host's to handle.
+// The host swaps globalThis.fetch per request (magpie's proxy), so call
+// the global at send time rather than a captured reference.
+const RETRY_DELAYS = [200, 400];
+
+async function isInvalidRequest(res) {
+  try {
+    const body = await res.clone().json();
+    return (body?.error?.type ?? body?.type) === "invalid_request_error";
+  } catch {
+    return false;
+  }
+}
+
+async function fetchRetry(input, init = {}) {
+  const body = init.body;
+  const replayable = body == null || typeof body === "string" || body instanceof Uint8Array;
+  for (let attempt = 0; ; attempt++) {
+    const res = await globalThis.fetch(input, init);
+    if (
+      res.status !== 400 ||
+      !replayable ||
+      attempt >= RETRY_DELAYS.length ||
+      !(await isInvalidRequest(res))
+    )
+      return res;
+    res.body?.cancel().catch(() => {});
+    await new Promise((r) => setTimeout(r, RETRY_DELAYS[attempt]));
+  }
+}
+
 // usageError says why a usage read failed in the words magpie's card knows.
 function usageError(e) {
   if (e?.status === 403 && e?.code === "insufficient_scope")
@@ -255,7 +288,7 @@ export const DeeprelayPlugin = async () => ({
     async loader(getAuth) {
       const key = parseKey(await getAuth());
       if (!key) return {};
-      return { baseURL: API, apiKey: key };
+      return { baseURL: API, apiKey: key, fetch: fetchRetry };
     },
 
     // magpie's own hook: the subscription's meters and the wallet balance.
@@ -335,6 +368,7 @@ export const _internal = {
   API,
   KEYS_URL,
   parseKey,
+  fetchRetry,
   windowsOf,
   balanceWindow,
   tokenWindow,
